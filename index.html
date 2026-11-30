@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d5c8f">
+<title>中阿单词擂台</title>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#f3f7fb;--card:#fff;--ink:#14222e;--muted:#74818b;--blue:#0b5f92;--green:#0b9b67;--red:#d84e4e;--line:#dce6ed}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC","Noto Sans Arabic",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:680px;margin:auto;padding:20px 16px 40px}h1{font-size:32px;margin:10px 0 6px}p{color:var(--muted);line-height:1.6}
+.card{background:white;border:1px solid var(--line);border-radius:22px;padding:20px;box-shadow:0 12px 30px rgba(20,45,65,.08);margin-bottom:14px}
+label{display:block;font-weight:700;font-size:13px;margin:14px 0 7px}input,select{width:100%;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fbfdff;font:inherit}
+button{font:inherit;border:1px solid var(--line);border-radius:14px;background:white;padding:14px 16px;font-weight:800;cursor:pointer}
+.primary{width:100%;color:white;background:linear-gradient(135deg,#0b5f92,#1681bf);border:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hidden{display:none!important}
+.room{font-size:28px;letter-spacing:4px;color:var(--blue);font-weight:900;text-align:center}
+.status{padding:10px 12px;border-radius:12px;background:#eef6fb;color:#345a72;margin:10px 0}
+.players{display:grid;gap:8px;margin:14px 0}.player{display:flex;justify-content:space-between;background:#f6fafc;padding:12px;border-radius:12px}
+.gamehead{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.gamehead div{background:white;padding:12px;border-radius:14px;text-align:center;border:1px solid var(--line)}.gamehead small,.gamehead b{display:block}
+.prompt{font-size:50px;font-weight:900;text-align:center;padding:34px 8px;direction:auto}.options{display:grid;gap:10px}.option{width:100%;font-size:18px}
+.good{background:#e8f7f0!important;border-color:#70c8a4!important;color:#08764e}.bad{background:#fdeeee!important;border-color:#e1a0a0!important;color:#b73535}
+.scoreline{display:flex;gap:8px;overflow:auto;margin:10px 0}.chip{white-space:nowrap;background:#eaf4fa;border-radius:99px;padding:7px 10px;font-size:12px;font-weight:800}
+.resultrow{display:grid;grid-template-columns:30px 1fr 85px;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.wrong{padding:12px 0;border-bottom:1px solid var(--line)}
+.note{font-size:12px;color:#82909b}.rtl{direction:rtl}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>中阿单词擂台</h1>
+  <p>不用安装 App，发链接给朋友即可比赛。支持中→阿、阿→中、10分钟赛和50词赛。</p>
+  <div class="card">
+    <label>你的昵称</label><input id="name" placeholder="例如：赵坤雨">
+    <label>比赛模式</label>
+    <select id="mode"><option value="time">10分钟赛</option><option value="count">50词赛</option></select>
+    <label>出题方向</label>
+    <select id="direction"><option value="mixed">中阿混合</option><option value="ar-zh">阿拉伯语 → 中文</option><option value="zh-ar">中文 → 阿拉伯语</option></select>
+    <button class="primary" id="create">创建房间</button>
+  </div>
+  <div class="card">
+    <h3>加入朋友房间</h3>
+    <input id="roomInput" placeholder="输入房间号">
+    <button id="join" style="width:100%;margin-top:10px">加入房间</button>
+  </div>
+  <p class="note">本版使用浏览器点对点联机。创建房间后复制邀请链接发微信即可。</p>
+</section>
+
+<section id="lobby" class="hidden">
+  <div class="card">
+    <h2>等待朋友加入</h2>
+    <div class="room" id="roomCode">------</div>
+    <div class="status" id="connStatus">正在建立连接…</div>
+    <button class="primary" id="share">复制邀请链接</button>
+    <div class="players" id="players"></div>
+    <button class="primary hidden" id="start">开始比赛</button>
+    <button id="leave" style="width:100%;margin-top:10px">退出</button>
+  </div>
+</section>
+
+<section id="game" class="hidden">
+  <div class="gamehead">
+    <div><small>剩余</small><b id="timer">--:--</b></div>
+    <div><small>我的分数</small><b id="score">0</b></div>
+    <div><small>进度</small><b id="progress">0</b></div>
+  </div>
+  <div class="scoreline" id="scoreline"></div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span id="qidx">第1题</span><button id="speak">🔊 发音</button></div>
+    <div class="prompt" id="prompt">...</div>
+    <div class="options" id="options"></div>
+    <div id="feedback" style="text-align:center;font-weight:800;margin-top:12px;min-height:24px"></div>
+  </div>
+</section>
+
+<section id="result" class="hidden">
+  <div class="card">
+    <h2>比赛结束</h2>
+    <div id="resultboard"></div>
+    <button class="primary hidden" id="review">复习我的错词</button>
+    <button id="again" style="width:100%;margin-top:10px">再来一局</button>
+  </div>
+</section>
+
+<section id="reviewView" class="hidden">
+  <div class="card"><h2>本局错词</h2><div id="wronglist"></div><button id="backResult" style="width:100%">返回成绩</button></div>
+</section>
+</main>
+
+<script>
+const WORDS=[{"id": 1, "ar": "شركة", "zh": "公司"}, {"id": 2, "ar": "عميل", "zh": "客户"}, {"id": 3, "ar": "سعر", "zh": "价格"}, {"id": 4, "ar": "جودة", "zh": "质量"}, {"id": 5, "ar": "مورد", "zh": "供应商"}, {"id": 6, "ar": "قطع غيار", "zh": "备件"}, {"id": 7, "ar": "مصنع", "zh": "工厂"}, {"id": 8, "ar": "منتج", "zh": "产品"}, {"id": 9, "ar": "سوق", "zh": "市场"}, {"id": 10, "ar": "تجارة", "zh": "贸易"}, {"id": 11, "ar": "دولي", "zh": "国际的"}, {"id": 12, "ar": "عقد", "zh": "合同"}, {"id": 13, "ar": "فاتورة", "zh": "发票"}, {"id": 14, "ar": "طلب", "zh": "订单"}, {"id": 15, "ar": "شحن", "zh": "运输"}, {"id": 16, "ar": "ميناء", "zh": "港口"}, {"id": 17, "ar": "جمارك", "zh": "海关"}, {"id": 18, "ar": "استيراد", "zh": "进口"}, {"id": 19, "ar": "تصدير", "zh": "出口"}, {"id": 20, "ar": "مخزن", "zh": "仓库"}, {"id": 21, "ar": "بضاعة", "zh": "货物"}, {"id": 22, "ar": "كمية", "zh": "数量"}, {"id": 23, "ar": "خصم", "zh": "折扣"}, {"id": 24, "ar": "دفع", "zh": "付款"}, {"id": 25, "ar": "نقدًا", "zh": "现金"}, {"id": 26, "ar": "تحويل", "zh": "转账"}, {"id": 27, "ar": "موعد", "zh": "时间/约定"}, {"id": 28, "ar": "اجتماع", "zh": "会议"}, {"id": 29, "ar": "تفاوض", "zh": "谈判"}, {"id": 30, "ar": "اتفاق", "zh": "协议"}, {"id": 31, "ar": "مشكلة", "zh": "问题"}, {"id": 32, "ar": "حل", "zh": "解决办法"}, {"id": 33, "ar": "تجربة", "zh": "经验/尝试"}, {"id": 34, "ar": "تدريب", "zh": "实习/培训"}, {"id": 35, "ar": "جامعة", "zh": "大学"}, {"id": 36, "ar": "دراسة", "zh": "学习"}, {"id": 37, "ar": "لغة", "zh": "语言"}, {"id": 38, "ar": "ترجمة", "zh": "翻译"}, {"id": 39, "ar": "مترجم", "zh": "翻译员"}, {"id": 40, "ar": "كلمة", "zh": "单词"}, {"id": 41, "ar": "جملة", "zh": "句子"}, {"id": 42, "ar": "سؤال", "zh": "问题/题目"}, {"id": 43, "ar": "إجابة", "zh": "答案"}, {"id": 44, "ar": "صحيح", "zh": "正确"}, {"id": 45, "ar": "خطأ", "zh": "错误"}, {"id": 46, "ar": "سريع", "zh": "快的"}, {"id": 47, "ar": "بطيء", "zh": "慢的"}, {"id": 48, "ar": "جديد", "zh": "新的"}, {"id": 49, "ar": "قديم", "zh": "旧的"}, {"id": 50, "ar": "كبير", "zh": "大的"}, {"id": 51, "ar": "صغير", "zh": "小的"}, {"id": 52, "ar": "قريب", "zh": "近的"}, {"id": 53, "ar": "بعيد", "zh": "远的"}, {"id": 54, "ar": "اليوم", "zh": "今天"}, {"id": 55, "ar": "غدًا", "zh": "明天"}, {"id": 56, "ar": "أمس", "zh": "昨天"}, {"id": 57, "ar": "صباح", "zh": "早晨"}, {"id": 58, "ar": "مساء", "zh": "晚上"}, {"id": 59, "ar": "وقت", "zh": "时间"}, {"id": 60, "ar": "ساعة", "zh": "小时/钟表"}, {"id": 61, "ar": "دقيقة", "zh": "分钟"}, {"id": 62, "ar": "بيت", "zh": "家/房子"}, {"id": 63, "ar": "شارع", "zh": "街道"}, {"id": 64, "ar": "مدينة", "zh": "城市"}, {"id": 65, "ar": "بلد", "zh": "国家"}, {"id": 66, "ar": "مطار", "zh": "机场"}, {"id": 67, "ar": "محطة", "zh": "车站"}, {"id": 68, "ar": "سيارة", "zh": "汽车"}, {"id": 69, "ar": "حافلة", "zh": "公交车"}, {"id": 70, "ar": "قطار", "zh": "火车"}, {"id": 71, "ar": "طائرة", "zh": "飞机"}, {"id": 72, "ar": "فندق", "zh": "酒店"}, {"id": 73, "ar": "مطعم", "zh": "餐厅"}, {"id": 74, "ar": "قهوة", "zh": "咖啡"}, {"id": 75, "ar": "ماء", "zh": "水"}, {"id": 76, "ar": "طعام", "zh": "食物"}, {"id": 77, "ar": "خبز", "zh": "面包"}, {"id": 78, "ar": "لحم", "zh": "肉"}, {"id": 79, "ar": "دجاج", "zh": "鸡肉"}, {"id": 80, "ar": "سمك", "zh": "鱼"}, {"id": 81, "ar": "فاكهة", "zh": "水果"}, {"id": 82, "ar": "خضار", "zh": "蔬菜"}, {"id": 83, "ar": "صديق", "zh": "朋友"}, {"id": 84, "ar": "عائلة", "zh": "家庭"}, {"id": 85, "ar": "أب", "zh": "父亲"}, {"id": 86, "ar": "أم", "zh": "母亲"}, {"id": 87, "ar": "أخ", "zh": "兄弟"}, {"id": 88, "ar": "أخت", "zh": "姐妹"}, {"id": 89, "ar": "اسم", "zh": "名字"}, {"id": 90, "ar": "رقم", "zh": "号码"}, {"id": 91, "ar": "هاتف", "zh": "电话"}, {"id": 92, "ar": "رسالة", "zh": "消息"}, {"id": 93, "ar": "عمل", "zh": "工作"}, {"id": 94, "ar": "مدير", "zh": "经理"}, {"id": 95, "ar": "موظف", "zh": "员工"}, {"id": 96, "ar": "مال", "zh": "钱"}, {"id": 97, "ar": "حساب", "zh": "账户/账单"}, {"id": 98, "ar": "بنك", "zh": "银行"}, {"id": 99, "ar": "مكتب", "zh": "办公室"}, {"id": 100, "ar": "باب", "zh": "门"}, {"id": 101, "ar": "كتاب", "zh": "书"}, {"id": 102, "ar": "درس", "zh": "课程"}, {"id": 103, "ar": "امتحان", "zh": "考试"}, {"id": 104, "ar": "نجاح", "zh": "成功"}, {"id": 105, "ar": "درجة", "zh": "分数"}, {"id": 106, "ar": "فهم", "zh": "理解"}, {"id": 107, "ar": "سهل", "zh": "容易的"}, {"id": 108, "ar": "صعب", "zh": "困难的"}, {"id": 109, "ar": "أريد", "zh": "我想要"}, {"id": 110, "ar": "أحتاج", "zh": "我需要"}, {"id": 111, "ar": "أعرف", "zh": "我知道"}, {"id": 112, "ar": "أفهم", "zh": "我明白"}, {"id": 113, "ar": "أعمل", "zh": "我工作"}, {"id": 114, "ar": "أدرس", "zh": "我学习"}, {"id": 115, "ar": "أذهب", "zh": "我去"}, {"id": 116, "ar": "أجيء", "zh": "我来"}, {"id": 117, "ar": "أشتري", "zh": "我买"}, {"id": 118, "ar": "أبيع", "zh": "我卖"}, {"id": 119, "ar": "أفتح", "zh": "我打开"}, {"id": 120, "ar": "أغلق", "zh": "我关闭"}, {"id": 121, "ar": "أنتظر", "zh": "我等待"}, {"id": 122, "ar": "أتكلم", "zh": "我说话"}, {"id": 123, "ar": "أسمع", "zh": "我听"}, {"id": 124, "ar": "أقرأ", "zh": "我读"}, {"id": 125, "ar": "أكتب", "zh": "我写"}, {"id": 126, "ar": "أساعد", "zh": "我帮助"}];
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+let peer=null, conn=null, role=null, room=null, me={name:"",score:0,answered:0,correct:0,wrong:[],used:[]}, other={name:"朋友",score:0,answered:0,correct:0}, current=null, started=false, endsAt=null, timerHandle=null, settings=null;
+
+function show(id){["home","lobby","game","result","reviewView"].forEach(x=>$("#"+x).classList.add("hidden"));$("#"+id).classList.remove("hidden")}
+function esc(s=""){return String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
+function code(){const c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
+function saveName(){me.name=$("#name").value.trim()||localStorage.getItem("awb_name")||"玩家";localStorage.setItem("awb_name",me.name)}
+$("#name").value=localStorage.getItem("awb_name")||"";
+function roomPeerId(c){return "awb-"+c.toLowerCase()}
+function initPeer(id){ if(peer) try{peer.destroy()}catch(e){}; peer=new Peer(id); peer.on("error",e=>$("#connStatus").textContent="连接错误："+(e.type||e.message)); return peer}
+function renderPlayers(){$("#players").innerHTML=`<div class="player"><b>${esc(me.name)}${role==="host"?"（房主）":""}</b><span>已进入</span></div><div class="player"><b>${esc(other.name||"等待朋友")}</b><span>${conn&&conn.open?"已进入":"等待中"}</span></div>`}
+function wireConn(c){
+ conn=c;
+ c.on("open",()=>{$("#connStatus").textContent="好友已连接";renderPlayers();if(role==="guest")send({t:"hello",name:me.name});if(role==="host")$("#start").classList.remove("hidden")});
+ c.on("data",onData);
+ c.on("close",()=>{$("#connStatus").textContent="好友已断开";renderPlayers()});
+}
+function createRoom(){
+ saveName(); room=code(); role="host"; settings={mode:$("#mode").value,direction:$("#direction").value,minutes:10,count:50};
+ $("#roomCode").textContent=room; show("lobby"); renderPlayers();
+ const p=initPeer(roomPeerId(room));
+ p.on("open",()=>$("#connStatus").textContent="房间已创建，等待朋友加入");
+ p.on("connection",c=>{if(conn&&conn.open){c.close();return}wireConn(c)});
+ history.replaceState(null,"","?room="+room);
+}
+function joinRoom(c){
+ saveName(); room=(c||"").trim().toUpperCase(); if(!room)return;
+ role="guest"; $("#roomCode").textContent=room; show("lobby"); renderPlayers();
+ const p=initPeer();
+ p.on("open",()=>{$("#connStatus").textContent="正在连接房主…"; wireConn(p.connect(roomPeerId(room),{reliable:true}))});
+ history.replaceState(null,"","?room="+room);
+}
+function send(o){if(conn&&conn.open)conn.send(o)}
+function onData(d){
+ if(!d||!d.t)return;
+ if(d.t==="hello"&&role==="host"){other.name=d.name||"朋友";renderPlayers();send({t:"helloAck",name:me.name,settings})}
+ if(d.t==="helloAck"&&role==="guest"){other.name=d.name||"房主";settings=d.settings;renderPlayers()}
+ if(d.t==="start"){settings=d.settings;started=true;endsAt=d.endsAt;resetMe();show("game");startTimer();nextQuestion()}
+ if(d.t==="score"){other.name=d.name||other.name;other.score=d.score;other.answered=d.answered;other.correct=d.correct;renderScores()}
+ if(d.t==="finish"){other.finished=true;other.wrong=d.wrong||[];checkFinish()}
+}
+function resetMe(){me.score=0;me.answered=0;me.correct=0;me.wrong=[];me.used=[];other.finished=false;me.finished=false;$("#score").textContent="0";$("#progress").textContent="0"}
+$("#create").onclick=createRoom; $("#join").onclick=()=>joinRoom($("#roomInput").value);
+$("#share").onclick=async()=>{const url=location.origin+location.pathname+"?room="+room; try{if(navigator.share)await navigator.share({title:"中阿单词擂台",text:"来和我比赛中阿单词",url});else{await navigator.clipboard.writeText(url);alert("链接已复制")}}catch(e){try{await navigator.clipboard.writeText(url);alert("链接已复制")}catch(_){prompt("复制这个链接：",url)}}};
+$("#leave").onclick=()=>location.href=location.pathname;
+$("#start").onclick=()=>{if(!(conn&&conn.open))return alert("朋友还没加入"); const s=settings; const e=s.mode==="time"?Date.now()+s.minutes*60000:null; send({t:"start",settings:s,endsAt:e}); endsAt=e;started=true;resetMe();show("game");startTimer();nextQuestion()};
+function startTimer(){clearInterval(timerHandle);if(settings.mode==="count"){$("#timer").textContent="竞速";return};const tick=()=>{let sec=Math.max(0,Math.floor((endsAt-Date.now())/1000));$("#timer").textContent=String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");if(sec<=0)finishMe()};tick();timerHandle=setInterval(tick,250)}
+function rand(a){return a[Math.floor(Math.random()*a.length)]}
+function nextQuestion(){
+ if(me.finished)return;
+ if(settings.mode==="count"&&me.answered>=settings.count)return finishMe();
+ let pool=WORDS.filter(w=>!me.used.includes(w.id)); if(!pool.length){me.used=[];pool=WORDS}
+ const w=rand(pool);me.used.push(w.id);const dir=settings.direction==="mixed"?(Math.random()<.5?"ar-zh":"zh-ar"):settings.direction;
+ const ds=WORDS.filter(x=>x.id!==w.id).sort(()=>Math.random()-.5).slice(0,3), opts=[w,...ds].sort(()=>Math.random()-.5);
+ current={id:Math.random().toString(36).slice(2),w,dir,answer:dir==="ar-zh"?w.zh:w.ar,started:Date.now()};
+ $("#qidx").textContent=settings.mode==="count"?`第 ${me.answered+1} / ${settings.count} 题`:`第 ${me.answered+1} 题`;
+ $("#prompt").textContent=dir==="ar-zh"?w.ar:w.zh;$("#prompt").classList.toggle("rtl",dir==="ar-zh");$("#feedback").textContent="";
+ $("#options").innerHTML=opts.map(x=>{const v=dir==="ar-zh"?x.zh:x.ar;return `<button class="option ${dir==="zh-ar"?"rtl":""}" data-v="${encodeURIComponent(v)}">${esc(v)}</button>`}).join("");
+ $$(".option").forEach(b=>b.onclick=()=>answer(decodeURIComponent(b.dataset.v),b));
+}
+function answer(v,b){
+ if(!current)return; const q=current;current=null;$$(".option").forEach(x=>x.disabled=true);const ok=v===q.answer;me.answered++;
+ if(ok){me.correct++;me.score+=100+Math.max(0,60-Math.floor((Date.now()-q.started)/250));b.classList.add("good");$("#feedback").textContent="回答正确"}
+ else{me.score=Math.max(0,me.score-30);b.classList.add("bad");$("#feedback").textContent="正确答案："+q.answer;me.wrong.push({prompt:q.dir==="ar-zh"?q.w.ar:q.w.zh,answer:q.answer,your:v,speak:q.w.ar})}
+ $("#score").textContent=me.score;$("#progress").textContent=me.answered;send({t:"score",name:me.name,score:me.score,answered:me.answered,correct:me.correct});renderScores();setTimeout(nextQuestion,420)
+}
+function renderScores(){$("#scoreline").innerHTML=`<div class="chip">${esc(me.name)} · ${me.score}分</div><div class="chip">${esc(other.name)} · ${other.score}分</div>`}
+function finishMe(){
+ if(me.finished)return;me.finished=true;clearInterval(timerHandle);current=null;$("#options").innerHTML="";$("#feedback").textContent="你已完成，等待朋友…";send({t:"finish",wrong:me.wrong});checkFinish()
+}
+function checkFinish(){
+ if(!(me.finished&&other.finished))return;
+ const rows=[{name:me.name,score:me.score,answered:me.answered,correct:me.correct,isMe:true},{name:other.name,score:other.score,answered:other.answered,correct:other.correct}].sort((a,b)=>b.score-a.score||b.correct-a.correct);
+ $("#resultboard").innerHTML=rows.map((r,i)=>`<div class="resultrow"><b>${i+1}</b><span>${esc(r.name)}<br><small>${r.correct}/${r.answered} 正确</small></span><b>${r.score}分</b></div>`).join("");
+ $("#review").classList.toggle("hidden",!me.wrong.length);show("result")
+}
+$("#speak").onclick=()=>{if(!current)return;const u=new SpeechSynthesisUtterance(current.w.ar);u.lang="ar-EG";u.rate=.82;speechSynthesis.cancel();speechSynthesis.speak(u)};
+$("#review").onclick=()=>{$("#wronglist").innerHTML=me.wrong.map(w=>`<div class="wrong"><b>${esc(w.prompt)}</b><div>正确：${esc(w.answer)}</div><div style="color:#c64b4b">你的答案：${esc(w.your)}</div><button onclick="speakWord('${encodeURIComponent(w.speak)}')">🔊 发音</button></div>`).join("");show("reviewView")};
+window.speakWord=s=>{const u=new SpeechSynthesisUtterance(decodeURIComponent(s));u.lang="ar-EG";u.rate=.82;speechSynthesis.speak(u)};
+$("#backResult").onclick=()=>show("result");$("#again").onclick=()=>location.href=location.pathname;
+const invited=new URL(location.href).searchParams.get("room");if(invited)$("#roomInput").value=invited.toUpperCase();
+</script>
+</body>
+</html>
